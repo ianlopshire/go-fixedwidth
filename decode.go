@@ -29,6 +29,7 @@ type Decoder struct {
 	lineTerminator      []byte
 	done                bool
 	useCodepointIndices bool
+	offset              int64
 
 	lastType       reflect.Type
 	lastValuSetter valueSetter
@@ -40,7 +41,7 @@ func NewDecoder(r io.Reader) *Decoder {
 		scanner:        bufio.NewScanner(r),
 		lineTerminator: []byte("\n"),
 	}
-	dec.scanner.Split(dec.scan)
+	dec.SetSplitFunc(dec.scan)
 	return dec
 }
 
@@ -89,6 +90,20 @@ func (e *UnmarshalTypeError) Error() string {
 // behavior) or in terms of UTF-8 decoded codepoints.
 func (d *Decoder) SetUseCodepointIndices(use bool) {
 	d.useCodepointIndices = use
+}
+
+// SetSplitFunc configures the split function for the scanner.
+func (d *Decoder) SetSplitFunc(splitFunc bufio.SplitFunc) {
+	d.scanner.Split(func(data []byte, atEOF bool) (advance int, token []byte, err error) {
+		adv, tk, err := splitFunc(data, atEOF)
+		d.offset += int64(adv)
+		return adv, tk, err
+	})
+}
+
+// InputOffset returns the current position in the input stream.
+func (d *Decoder) InputOffset() int64 {
+	return d.offset
 }
 
 // Decode reads from its input and stores the decoded data to the value
