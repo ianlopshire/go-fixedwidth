@@ -106,18 +106,19 @@ func (d *Decoder) InputOffset() int64 {
 
 // InputOffset returns the current position in the input stream.
 func (d *Decoder) Discard(n int64) (int64, error) {
+	start := d.offset
 	for d.offset < int64(n) {
 		ok := d.scanner.Scan()
 		if !ok {
 			if d.scanner.Err() != nil {
-				return d.offset, d.scanner.Err()
+				return d.offset - start, d.scanner.Err()
 			}
 
 			d.done = true
-			return d.offset, io.EOF
+			return d.offset - start, io.EOF
 		}
 	}
-	return d.offset, nil
+	return d.offset - start, nil
 }
 
 // Decode reads from its input and stores the decoded data to the value
