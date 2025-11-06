@@ -494,6 +494,75 @@ func TestDecode_EOF(t *testing.T) {
 	}
 }
 
+func TestDecode_InputOffset(t *testing.T) {
+    // ScanNBytes is a split function that returns a token of n bytes.
+    ScanNBytes := func(n int) bufio.SplitFunc {
+        return func(data []byte, atEOF bool) (advance int, token []byte, err error) {
+            if atEOF && len(data) == 0 {
+                return 0, nil, nil
+            }
+            if len(data) >= n {
+                return n, data[0:n], nil
+            }
+            if atEOF {
+                return len(data), data, nil
+            }
+            return 0, nil, nil
+        }
+    }
+
+    data := []byte("abcde12345fghij67890")
+    r := bytes.NewReader(data)
+    dec := NewDecoder(r)
+    dec.SetSplitFunc(ScanNBytes(10))
+
+    type tenBytes struct {
+        F1 string `fixed:"1,5"`
+        F2 string `fixed:"6,10"`
+    }
+
+    var v1 tenBytes
+    err := dec.Decode(&v1)
+    if err != nil {
+        t.Fatalf("Decode() error = %v", err)
+    }
+
+    expectedV1 := tenBytes{F1: "abcde", F2: "12345"}
+    if !reflect.DeepEqual(v1, expectedV1) {
+        t.Errorf("Decode() got = %v, want %v", v1, expectedV1)
+    }
+
+    if offset := dec.InputOffset(); offset != 10 {
+        t.Errorf("InputOffset() after first decode = %d, want 10", offset)
+    }
+
+    var v2 tenBytes
+    err = dec.Decode(&v2)
+    if err != nil {
+        t.Fatalf("Decode() error = %v", err)
+    }
+
+    expectedV2 := tenBytes{F1: "fghij", F2: "67890"}
+    if !reflect.DeepEqual(v2, expectedV2) {
+        t.Errorf("Decode() got = %v, want %v", v2, expectedV2)
+    }
+
+    if offset := dec.InputOffset(); offset != 20 {
+        t.Errorf("InputOffset() after second decode = %d, want 20", offset)
+    }
+
+    // Test EOF
+    var v3 tenBytes
+    err = dec.Decode(&v3)
+    if err != io.EOF {
+        t.Errorf("Decode() should have returned io.EOF, but got %v", err)
+    }
+
+    if offset := dec.InputOffset(); offset != 20 {
+        t.Errorf("InputOffset() after EOF = %d, want 20", offset)
+    }
+}
+
 // Verify that lines longer than the bufio.Scanner buffer decode correctly. See
 // https://github.com/ianlopshire/go-fixedwidth/issues/47.
 func TestDecode_VeryLongLines(t *testing.T) {

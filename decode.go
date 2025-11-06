@@ -10,11 +10,9 @@ import (
 	"strconv"
 )
 
-var (
-	// ErrTooLong indicates a line was too long to decode. Currently, the maximum
-	// decodable line length is bufio.MaxScanTokenSize-1.
-	ErrTooLong = bufio.ErrTooLong
-)
+// ErrTooLong indicates a line was too long to decode. Currently, the maximum
+// decodable line length is bufio.MaxScanTokenSize-1.
+var ErrTooLong = bufio.ErrTooLong
 
 // Unmarshal parses fixed width encoded data and stores the
 // result in the value pointed to by v. If v is nil or not a
@@ -29,6 +27,7 @@ type Decoder struct {
 	lineTerminator      []byte
 	done                bool
 	useCodepointIndices bool
+	offset              int64
 
 	lastType       reflect.Type
 	lastValuSetter valueSetter
@@ -40,7 +39,7 @@ func NewDecoder(r io.Reader) *Decoder {
 		scanner:        bufio.NewScanner(r),
 		lineTerminator: []byte("\n"),
 	}
-	dec.scanner.Split(dec.scan)
+	dec.SetSplitFunc(dec.scan)
 	return dec
 }
 
@@ -89,6 +88,37 @@ func (e *UnmarshalTypeError) Error() string {
 // behavior) or in terms of UTF-8 decoded codepoints.
 func (d *Decoder) SetUseCodepointIndices(use bool) {
 	d.useCodepointIndices = use
+}
+
+// SetSplitFunc configures the split function for the scanner.
+func (d *Decoder) SetSplitFunc(splitFunc bufio.SplitFunc) {
+	d.scanner.Split(func(data []byte, atEOF bool) (advance int, token []byte, err error) {
+		adv, tk, err := splitFunc(data, atEOF)
+		d.offset += int64(adv)
+		return adv, tk, err
+	})
+}
+
+// InputOffset returns the current position in the input stream.
+func (d *Decoder) InputOffset() int64 {
+	return d.offset
+}
+
+// InputOffset returns the current position in the input stream.
+func (d *Decoder) Discard(n int64) (int64, error) {
+	start := d.offset
+	for d.offset < int64(n) {
+		ok := d.scanner.Scan()
+		if !ok {
+			if d.scanner.Err() != nil {
+				return d.offset - start, d.scanner.Err()
+			}
+
+			d.done = true
+			return d.offset - start, io.EOF
+		}
+	}
+	return d.offset - start, nil
 }
 
 // Decode reads from its input and stores the decoded data to the value
