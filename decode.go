@@ -10,11 +10,9 @@ import (
 	"strconv"
 )
 
-var (
-	// ErrTooLong indicates a line was too long to decode. Currently, the maximum
-	// decodable line length is bufio.MaxScanTokenSize-1.
-	ErrTooLong = bufio.ErrTooLong
-)
+// ErrTooLong indicates a line was too long to decode. Currently, the maximum
+// decodable line length is bufio.MaxScanTokenSize-1.
+var ErrTooLong = bufio.ErrTooLong
 
 // Unmarshal parses fixed width encoded data and stores the
 // result in the value pointed to by v. If v is nil or not a
@@ -104,6 +102,22 @@ func (d *Decoder) SetSplitFunc(splitFunc bufio.SplitFunc) {
 // InputOffset returns the current position in the input stream.
 func (d *Decoder) InputOffset() int64 {
 	return d.offset
+}
+
+// InputOffset returns the current position in the input stream.
+func (d *Decoder) Discard(n int) (int, error) {
+	for d.offset < int64(n) {
+		ok := d.scanner.Scan()
+		if !ok {
+			if d.scanner.Err() != nil {
+				return int(d.offset), d.scanner.Err()
+			}
+
+			d.done = true
+			return int(d.offset), io.EOF
+		}
+	}
+	return int(d.offset), nil
 }
 
 // Decode reads from its input and stores the decoded data to the value
